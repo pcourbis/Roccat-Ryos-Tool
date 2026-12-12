@@ -1,0 +1,10 @@
+# Configurations et sauvegardes personnelles
+ryos_*.json
+test_dump.json
+*.json
+!examples/*.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/

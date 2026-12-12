@@ -1,0 +1,69 @@
+{
+  "_format": "roccat-ryos-mk-config",
+  "_version": 1,
+  "_aide": "Exemple partiel : seules les sections présentes sont écrites. Essai sans écriture : py ryos_tool.py restore examples/exemple_profil.json --offline",
+  "profiles": {
+    "1": {
+      "_note": "Verr. Maj devient Ctrl gauche (et Easy-Shift est retiré de Verr. Maj) ; M1 = copier, Easy-Shift+M1 = coller ; M2 tape 'Bonjour' (noms QWERTY : O, N, J, U, R sont identiques en AZERTY) ; M5 change de profil",
+      "keys_primary": {"CAPSLOCK": "LEFTCTRL"},
+      "keys_extra": {"capslock": "CAPSLOCK", "fn": "FN", "unused": 0},
+      "keys_macro": {
+        "normal": {
+          "M1": {"type": "SHORTCUT", "modifiers": ["CTRL"], "key": "C"},
+          "M2": {
+            "type": "MACRO",
+            "macro": {
+              "macroset_name": "Exemples",
+              "macro_name": "Bonjour",
+              "loop": 1,
+              "default_action": 0,
+              "unknown1": "00000000000000",
+              "unknown2": "00000000000000000000000000000000",
+              "keystrokes": [
+                ["LEFTSHIFT", "press", 0],
+                ["B", "press", 20],
+                ["B", "release", 20],
+                ["LEFTSHIFT", "release", 0],
+                ["O", "press", 20],
+                ["O", "release", 20],
+                ["N", "press", 20],
+                ["N", "release", 20],
+                ["J", "press", 20],
+                ["J", "release", 20],
+                ["O", "press", 20],
+                ["O", "release", 20],
+                ["U", "press", 20],
+                ["U", "release", 20],
+                ["R", "press", 20],
+                ["R", "release", 20]
+              ]
+            }
+          },
+          "M3": {"type": "STANDARD_SHIFT_3"},
+          "M4": {"type": "STANDARD_SHIFT_4"},
+          "M5": {"type": "PROFILE_CYCLE"}
+        },
+        "easyshift": {
+          "M1": {"type": "SHORTCUT", "modifiers": ["CTRL"], "key": "V"},
+          "M2": {"type": "STANDARD_CTRL_2"},
+          "M3": {"type": "STANDARD_CTRL_3"},
+          "M4": {"type": "STANDARD_CTRL_4"},
+          "M5": {"type": "STANDARD_CTRL_5"}
+        }
+      },
+      "light": {
+        "brightness": 3,
+        "dimness": 0,
+        "timeout_minutes": 15,
+        "unknown1": 244,
+        "unknown2": 1,
+        "unknown3": 0,
+        "unknown4": 0,
+        "illumination_mode": "manual",
+        "macro_exec_feedback": true,
+        "dimness_type": "value",
+        "unknown5": 0
+      }
+    }
+  }
+}
