@@ -15,6 +15,7 @@ Exemples :
 import argparse
 import datetime
 import json
+import struct
 import sys
 import time
 
@@ -278,6 +279,10 @@ def encode_profile(prof, p, is_pro, sections=None):
     return ops
 
 
+# Erreurs possibles lors de l'encodage d'un profil JSON invalide.
+ENCODE_ERRORS = (ValueError, KeyError, TypeError, IndexError, struct.error)
+
+
 def read_for_op(dev, p, kind, arg):
     if kind == "block":
         return dev.read_block(p, arg)
@@ -428,7 +433,10 @@ def cmd_diff(args):
     total = 0
     for src, dst in parse_map(args, data):
         prof = data["profiles"][str(src)]
-        ops = encode_profile(prof, dst, dev.is_pro)
+        try:
+            ops = encode_profile(prof, dst, dev.is_pro)
+        except ENCODE_ERRORS as e:
+            sys.exit(f"Erreur dans le profil {src} du fichier : {e}")
         changed = [lab for lab, kind, arg, buf in ops
                    if read_for_op(dev, dst, kind, arg)[:compare_len(kind, buf)]
                    != buf[:compare_len(kind, buf)]]
@@ -460,7 +468,7 @@ def cmd_restore(args):
     for src, dst in pairs:
         try:
             ops = encode_profile(data["profiles"][str(src)], dst, is_pro, sections)
-        except (ValueError, KeyError, TypeError) as e:
+        except ENCODE_ERRORS as e:
             sys.exit(f"Erreur dans le profil {src} du fichier : {e}")
         plan.append((src, dst, ops))
         log(f"Profil fichier {src} -> clavier {dst + 1} : {len(ops)} bloc(s) : "
@@ -513,8 +521,9 @@ def cmd_selftest(args):
                     diffs = [i for i in range(n) if raw[i] != buf[i]]
                     log(f"    octets différents : {diffs[:20]}")
         log(f"Profil {p + 1} : vérifié")
-    print("Auto-test réussi : l'aller-retour JSON est sans perte." if not bad
-          else f"Auto-test : {bad} bloc(s) non identique(s).")
+    # Même flux (stderr) que les messages de progression, pour garder l'ordre.
+    log("Auto-test réussi : l'aller-retour JSON est sans perte." if not bad
+        else f"Auto-test : {bad} bloc(s) non identique(s).")
     sys.exit(1 if bad else 0)
 
 

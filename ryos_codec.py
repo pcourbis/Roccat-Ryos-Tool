@@ -64,6 +64,19 @@ def finalize(buf, report_id, profile, size16):
     return bytes(buf)
 
 
+def _int(v, what, lo=0, hi=0xFF):
+    """Convertit en entier et vérifie les bornes (pas de troncature silencieuse)."""
+    if isinstance(v, bool):
+        raise CodecError(f"{what}: valeur invalide {v!r}")
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        raise CodecError(f"{what}: entier attendu, reçu {v!r}")
+    if not lo <= n <= hi:
+        raise CodecError(f"{what}: {n} hors de {lo}..{hi}")
+    return n
+
+
 def _clean(d):
     """Ignore les clés commençant par '_' (commentaires)."""
     return {k: v for k, v in d.items() if not str(k).startswith("_")}
@@ -110,15 +123,15 @@ def enc_button(d, what):
     if "modifiers" in d:
         m = 0
         for mod in d["modifiers"]:
-            if isinstance(mod, int):
-                m |= mod
+            if isinstance(mod, int) and not isinstance(mod, bool):
+                m |= _int(mod, f"{what}.modifiers")
             elif str(mod).upper() in SHORTCUT_MODIFIERS:
                 m |= 1 << SHORTCUT_MODIFIERS.index(str(mod).upper())
             else:
                 raise CodecError(f"{what}.modifiers: {mod!r} inconnu ({SHORTCUT_MODIFIERS})")
     else:
-        m = int(d.get("modifier", 0))
-    return bytes([t, m & 0xFF, k])
+        m = _int(d.get("modifier", 0), f"{what}.modifier")
+    return bytes([t, m, k])
 
 
 # --- blocs de touches ----------------------------------------------------------
@@ -199,7 +212,7 @@ def enc_keys_extra(obj, profile):
     buf = bytearray(BLOCKS["keys_extra"][1])
     buf[3] = parse_code(obj.get("capslock", "EASYSHIFT"), "keys_extra.capslock")
     buf[4] = parse_code(obj.get("fn", "FN"), "keys_extra.fn")
-    buf[5] = int(obj.get("unused", 0)) & 0xFF
+    buf[5] = _int(obj.get("unused", 0), "keys_extra.unused")
     return finalize(buf, 0x0A, profile, False)
 
 
@@ -216,12 +229,12 @@ def enc_key_mask(obj, profile):
     unknown = set(obj) - set(KEY_MASK_BITS) - {"other_bits"}
     if unknown:
         raise CodecError(f"key_mask: clés inconnues {sorted(unknown)}")
-    m = int(obj.get("other_bits", 0))
+    m = _int(obj.get("other_bits", 0), "key_mask.other_bits")
     for i, n in enumerate(KEY_MASK_BITS):
         if obj.get(n, True):
             m |= 1 << i
     buf = bytearray(BLOCKS["key_mask"][1])
-    buf[3] = m & 0xFF
+    buf[3] = m
     return finalize(buf, 0x0C, profile, False)
 
 
@@ -252,7 +265,9 @@ def enc_light(obj, profile):
             v = enum_parse(ILLUMINATION_MODES, v, "light.illumination_mode")
         elif f == "dimness_type":
             v = enum_parse(DIMNESS_TYPES, v, "light.dimness_type")
-        vals.append(int(v) & 0xFF)
+        elif f == "macro_exec_feedback" and isinstance(v, bool):
+            v = int(v)  # décodé en booléen quand il vaut 0 ou 1
+        vals.append(_int(v, f"light.{f}"))
     if not 0 <= vals[0] <= 5:
         raise CodecError("light.brightness doit être entre 0 et 5")
     buf = bytearray(BLOCKS["light"][1])
@@ -286,8 +301,9 @@ def enc_stored_lights(obj, profile, mode):
     for li, lname in enumerate(LIGHT_LAYERS):
         layer = _clean(obj.get(lname, {}))
         off = 5 + li * 125
-        buf[off] = enum_parse(LAYER_EFFECTS, layer.get("effect", "off"), f"{lname}.effect")
-        buf[off + 1] = int(layer.get("fade_delay", 0)) & 0xFF
+        buf[off] = _int(enum_parse(LAYER_EFFECTS, layer.get("effect", "off"), f"{lname}.effect"),
+                        f"stored_lights.{lname}.effect")
+        buf[off + 1] = _int(layer.get("fade_delay", 0), f"stored_lights.{lname}.fade_delay")
         vals = [0] * 123
         for key, bit in (("on", 1), ("blink", 2)):
             for name in layer.get(key, []):
@@ -295,7 +311,9 @@ def enc_stored_lights(obj, profile, mode):
                     raise CodecError(f"stored_lights.{lname}.{key}: touche inconnue {name!r}")
                 vals[LIGHT_POSITIONS.index(name)] |= bit
         for name, v in layer.get("raw_values", {}).items():
-            vals[LIGHT_POSITIONS.index(name)] = int(v) & 0xFF
+            if name not in LIGHT_POSITIONS:
+                raise CodecError(f"stored_lights.{lname}.raw_values: touche inconnue {name!r}")
+            vals[LIGHT_POSITIONS.index(name)] = _int(v, f"stored_lights.{lname}.raw_values.{name}")
         buf[off + 2: off + 125] = bytes(vals)
     return finalize(buf, R_STORED_LIGHTS, profile, True)
 
@@ -346,8 +364,8 @@ def enc_macro(obj, report_id, profile, button_index):
     buf[0] = report_id
     buf[3] = profile
     buf[4] = button_index
-    buf[5] = int(obj.get("loop", 1)) & 0xFF
-    buf[6] = int(obj.get("default_action", 0)) & 0xFF
+    buf[5] = _int(obj.get("loop", 1), "macro.loop")
+    buf[6] = _int(obj.get("default_action", 0), "macro.default_action")
     buf[7:14] = bytes.fromhex(obj.get("unknown1", "00" * 7)).ljust(7, b"\0")[:7]
     buf[14:38] = _enc_name(obj.get("macroset_name", ""), "macroset_name")
     buf[38:54] = bytes.fromhex(obj.get("unknown2", "00" * 16)).ljust(16, b"\0")[:16]
@@ -357,8 +375,10 @@ def enc_macro(obj, report_id, profile, button_index):
         if isinstance(s, dict):
             s = [s["key"], s["action"], s.get("delay_ms", 0)]
         key = parse_code(s[0], f"macro.keystrokes[{i}].key")
-        action = enum_parse(KEYSTROKE_ACTIONS, s[1], f"macro.keystrokes[{i}].action")
-        struct.pack_into("<BBH", buf, 80 + 4 * i, key, action, int(s[2]))
+        action = _int(enum_parse(KEYSTROKE_ACTIONS, s[1], f"macro.keystrokes[{i}].action"),
+                      f"macro.keystrokes[{i}].action")
+        delay = _int(s[2], f"macro.keystrokes[{i}].delay_ms", 0, 0xFFFF)
+        struct.pack_into("<BBH", buf, 80 + 4 * i, key, action, delay)
     end = 80 + 4 * len(strokes)
     struct.pack_into("<H", buf, 1, end + 2)
     struct.pack_into("<H", buf, end, checksum(buf[:end]))
